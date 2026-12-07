@@ -1,0 +1,43 @@
+name: Обновление данных и публикация сайта
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+    - cron: "0 12 * * 0"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - name: Обновить данные
+        id: upd
+        run: |
+          if [ "${{ github.event.schedule }}" = "0 12 * * 0" ]; then python3 update.py --full; else python3 update.py --fast; fi
+      - name: Сохранить изменения
+        if: steps.upd.outputs.changed == 'true'
+        run: |
+          git config user.name "ttd-bot"
+          git config user.email "ttd-bot@users.noreply.github.com"
+          git add live.json
+          git add last_page.html 2>/dev/null || true
+          git commit -m "Автообновление данных" && git push
+      - name: Собрать сайт
+        run: mkdir _site && cp index.html live.json _site/
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
